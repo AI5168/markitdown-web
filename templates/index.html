@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MarkItDown — 檔案轉 Markdown</title>
+  <style>
+    :root {
+      --bg: #1a1b26;
+      --bg2: #24283b;
+      --bg3: #2a2e3f;
+      --border: #3b4261;
+      --fg: #c0caf5;
+      --fg-dim: #565f89;
+      --blue: #7aa2f7;
+      --cyan: #7dcfff;
+      --green: #9ece6a;
+      --yellow: #e0af68;
+      --red: #f7768e;
+      --purple: #bb9af7;
+      --orange: #ff9e64;
+      --radius: 10px;
+      --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 28px 40px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+    }
+    header h1 {
+      font-size: 1.6rem;
+      color: var(--blue);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    header p {
+      color: var(--fg-dim);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 20px;
+      border: 1px solid;
+      font-weight: 600;
+    }
+    .badge.doc   { color: var(--blue);   border-color: var(--blue);   background: rgba(122,162,247,.1); }
+    .badge.web   { color: var(--cyan);   border-color: var(--cyan);   background: rgba(125,207,255,.1); }
+    .badge.data  { color: var(--green);  border-color: var(--green);  background: rgba(158,206,106,.1); }
+    .badge.media { color: var(--purple); border-color: var(--purple); background: rgba(187,154,247,.1); }
+    .badge.arch  { color: var(--orange); border-color: var(--orange); background: rgba(255,158,100,.1); }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      padding: 28px 40px;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .panel-header h2 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--fg-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .panel-body { padding: 20px; flex: 1; display: flex; flex-direction: column; gap: 16px; }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .2s;
+      background: var(--bg3);
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--blue);
+      background: rgba(122,162,247,.07);
+    }
+    .drop-zone .icon { font-size: 2.5rem; margin-bottom: 10px; }
+    .drop-zone p { color: var(--fg-dim); font-size: 0.9rem; line-height: 1.6; }
+    .drop-zone strong { color: var(--blue); }
+    #file-input { display: none; }
+
+    /* URL input */
+    .url-row {
+      display: flex;
+      gap: 8px;
+    }
+    .url-row input {
+      flex: 1;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      color: var(--fg);
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .url-row input::placeholder { color: var(--fg-dim); }
+    .url-row input:focus { border-color: var(--blue); }
+
+    /* Buttons */
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 10px 18px;
+      transition: all .15s;
+    }
+    .btn-primary {
+      background: var(--blue);
+      color: var(--bg);
+    }
+    .btn-primary:hover { background: #89b4fa; }
+    .btn-primary:disabled { background: var(--border); color: var(--fg-dim); cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--bg3);
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--blue); color: var(--blue); }
+    .btn-green {
+      background: var(--green);
+      color: var(--bg);
+    }
+    .btn-green:hover { background: #b9f27c; }
+
+    /* Selected file info */
+    #file-info {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      color: var(--cyan);
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    #file-info.show { display: flex; }
+    #file-info .remove {
+      margin-left: auto;
+      color: var(--fg-dim);
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    #file-info .remove:hover { color: var(--red); }
+
+    /* Error */
+    .error-box {
+      background: rgba(247,118,142,.1);
+      border: 1px solid var(--red);
+      border-radius: 6px;
+      padding: 10px 14px;
+      color: var(--red);
+      font-size: 0.85rem;
+      display: none;
+    }
+    .error-box.show { display: block; }
+
+    /* Output panel */
+    .output-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .tab-bar {
+      display: flex;
+      gap: 2px;
+      background: var(--bg3);
+      padding: 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+    .tab-bar button {
+      padding: 5px 14px;
+      background: transparent;
+      color: var(--fg-dim);
+      border-radius: 5px;
+      font-size: 0.8rem;
+    }
+    .tab-bar button.active {
+      background: var(--bg2);
+      color: var(--blue);
+      border: 1px solid var(--border);
+    }
+    #output-stats {
+      font-size: 0.78rem;
+      color: var(--fg-dim);
+      margin-left: auto;
+    }
+    #output-raw {
+      flex: 1;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      font-family: 'Cascadia Code', 'Fira Code', monospace;
+      font-size: 0.83rem;
+      color: var(--fg);
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 300px;
+      max-height: 600px;
+      resize: vertical;
+    }
+    #output-preview {
+      flex: 1;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 28px;
+      overflow: auto;
+      min-height: 300px;
+      max-height: 600px;
+      line-height: 1.7;
+      font-size: 0.92rem;
+      display: none;
+    }
+    #output-preview h1,h2,h3 { color: var(--blue); margin: 16px 0 8px; }
+    #output-preview code {
+      background: var(--bg2);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.85em;
+      color: var(--cyan);
+    }
+    #output-preview pre {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      overflow-x: auto;
+    }
+    #output-preview table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 0.85rem;
+    }
+    #output-preview th, #output-preview td {
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+    }
+    #output-preview th { background: var(--bg2); color: var(--yellow); }
+    #output-preview blockquote {
+      border-left: 3px solid var(--purple);
+      padding-left: 12px;
+      color: var(--fg-dim);
+    }
+    #output-preview a { color: var(--cyan); }
+    #output-placeholder {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fg-dim);
+      font-size: 0.9rem;
+      min-height: 300px;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    /* Spinner */
+    .spinner {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      color: var(--yellow);
+      font-size: 0.88rem;
+    }
+    .spinner.show { display: flex; }
+    .spin {
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--yellow);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Copy button feedback */
+    .copy-feedback {
+      font-size: 0.78rem;
+      color: var(--green);
+      opacity: 0;
+      transition: opacity .3s;
+    }
+    .copy-feedback.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ MarkItDown 轉換器</h1>
+  <p>上傳檔案或貼上 URL，一鍵轉換為 Markdown 格式</p>
+  <div class="badges">
+    <span class="badge doc">PDF · DOCX · PPTX · XLSX · EPUB</span>
+    <span class="badge web">HTML · YouTube URL</span>
+    <span class="badge data">CSV · JSON · XML</span>
+    <span class="badge media">圖片 (OCR) · 音訊</span>
+    <span class="badge arch">ZIP 壓縮檔</span>
+  </div>
+</header>
+
+<main>
+  <!-- Left: Input -->
+  <div class="panel">
+    <div class="panel-header">
+      <h2>上傳來源</h2>
+    </div>
+    <div class="panel-body">
+      <!-- Drop zone -->
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="icon">📂</div>
+        <p>拖曳檔案到此區域<br>或 <strong>點擊選擇檔案</strong></p>
+        <p style="margin-top:8px; font-size:0.78rem">支援：PDF, DOCX, PPTX, XLSX, HTML, CSV, JSON, XML, 圖片, 音訊, ZIP…</p>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.zip,.png,.jpg,.jpeg,.gif,.bmp,.webp,.tiff,.mp3,.wav,.ogg,.m4a,.epub,.msg" />
+
+      <div id="file-info">
+        <span id="file-icon">📄</span>
+        <span id="file-name"></span>
+        <span class="remove" onclick="clearFile()">✕</span>
+      </div>
+
+      <!-- URL input -->
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="height:1px;flex:1;background:var(--border)"></div>
+        <span style="color:var(--fg-dim);font-size:0.78rem">或輸入 URL</span>
+        <div style="height:1px;flex:1;background:var(--border)"></div>
+      </div>
+      <div class="url-row">
+        <input type="url" id="url-input" placeholder="https://example.com 或 YouTube URL…" />
+        <button class="btn-secondary" onclick="convertUrl()">轉換 URL</button>
+      </div>
+
+      <div id="error-box" class="error-box"></div>
+
+      <div id="spinner" class="spinner">
+        <div class="spin"></div>
+        <span>轉換中，請稍候…</span>
+      </div>
+
+      <button class="btn-primary" id="convert-btn" onclick="convertFile()" disabled>
+        ⚡ 開始轉換
+      </button>
+    </div>
+  </div>
+
+  <!-- Right: Output -->
+  <div class="panel">
+    <div class="panel-header">
+      <h2>轉換結果</h2>
+      <div class="output-controls">
+        <div class="tab-bar">
+          <button id="tab-raw" class="active" onclick="switchTab('raw')">原始 Markdown</button>
+          <button id="tab-preview" onclick="switchTab('preview')">預覽</button>
+        </div>
+        <span id="copy-feedback" class="copy-feedback">已複製！</span>
+        <button class="btn-secondary" id="copy-btn" onclick="copyMarkdown()" style="display:none">複製</button>
+        <button class="btn-green" id="download-btn" onclick="downloadMarkdown()" style="display:none">⬇ 下載 .md</button>
+      </div>
+    </div>
+    <div class="panel-body" style="padding:16px">
+      <div id="output-stats" style="display:none;margin-bottom:8px"></div>
+      <div id="output-placeholder">
+        <div>
+          <div style="font-size:2rem;margin-bottom:10px">📝</div>
+          轉換結果將顯示在這裡<br>
+          <span style="font-size:0.8rem">支援原始 Markdown 與渲染預覽</span>
+        </div>
+      </div>
+      <pre id="output-raw" style="display:none"></pre>
+      <div id="output-preview" style="display:none"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+  // Marked.js CDN for preview rendering
+  const script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
+  document.head.appendChild(script);
+
+  let currentFile = null;
+  let currentMarkdown = '';
+  let currentFilename = '';
+
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const convertBtn = document.getElementById('convert-btn');
+
+  // Drag & drop
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) selectFile(file);
+  });
+
+  fileInput.addEventListener('change', e => {
+    if (e.target.files[0]) selectFile(e.target.files[0]);
+  });
+
+  function selectFile(file) {
+    currentFile = file;
+    document.getElementById('file-name').textContent = `${file.name}  (${formatSize(file.size)})`;
+    document.getElementById('file-info').classList.add('show');
+    convertBtn.disabled = false;
+    hideError();
+  }
+
+  function clearFile() {
+    currentFile = null;
+    fileInput.value = '';
+    document.getElementById('file-info').classList.remove('show');
+    convertBtn.disabled = true;
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/1024/1024).toFixed(1) + ' MB';
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('error-box');
+    box.textContent = '⚠ ' + msg;
+    box.classList.add('show');
+  }
+  function hideError() {
+    document.getElementById('error-box').classList.remove('show');
+  }
+
+  function setLoading(on) {
+    document.getElementById('spinner').classList.toggle('show', on);
+    convertBtn.disabled = on;
+  }
+
+  async function convertFile() {
+    if (!currentFile) return;
+    hideError();
+    setLoading(true);
+
+    const formData = new FormData();
+    formData.append('file', currentFile);
+
+    try {
+      const res = await fetch('/convert', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.error) { showError(data.error); return; }
+      showResult(data.markdown, data.filename, data.length);
+    } catch (e) {
+      showError('網路錯誤，請稍後再試');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function convertUrl() {
+    const url = document.getElementById('url-input').value.trim();
+    if (!url) { showError('請輸入 URL'); return; }
+    hideError();
+    setLoading(true);
+    try {
+      const res = await fetch('/convert-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+      if (data.error) { showError(data.error); return; }
+      showResult(data.markdown, data.filename, data.length);
+    } catch (e) {
+      showError('網路錯誤，請稍後再試');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function showResult(markdown, filename, length) {
+    currentMarkdown = markdown;
+    currentFilename = filename;
+
+    document.getElementById('output-placeholder').style.display = 'none';
+    document.getElementById('output-raw').style.display = 'block';
+    document.getElementById('output-raw').textContent = markdown;
+    document.getElementById('copy-btn').style.display = 'inline-block';
+    document.getElementById('download-btn').style.display = 'inline-block';
+
+    const lines = markdown.split('\n').length;
+    document.getElementById('output-stats').style.display = 'block';
+    document.getElementById('output-stats').textContent = `${lines} 行 · ${length.toLocaleString()} 字元`;
+    document.getElementById('output-stats').style.color = 'var(--fg-dim)';
+    document.getElementById('output-stats').style.fontSize = '0.78rem';
+
+    if (window.currentTab === 'preview') renderPreview(markdown);
+  }
+
+  window.currentTab = 'raw';
+  function switchTab(tab) {
+    window.currentTab = tab;
+    document.getElementById('tab-raw').classList.toggle('active', tab === 'raw');
+    document.getElementById('tab-preview').classList.toggle('active', tab === 'preview');
+
+    if (tab === 'raw') {
+      document.getElementById('output-raw').style.display = currentMarkdown ? 'block' : 'none';
+      document.getElementById('output-preview').style.display = 'none';
+    } else {
+      document.getElementById('output-raw').style.display = 'none';
+      const preview = document.getElementById('output-preview');
+      if (currentMarkdown) {
+        preview.style.display = 'block';
+        renderPreview(currentMarkdown);
+      }
+    }
+  }
+
+  function renderPreview(md) {
+    const preview = document.getElementById('output-preview');
+    if (window.marked) {
+      preview.innerHTML = window.marked.parse(md);
+    } else {
+      preview.textContent = md;
+    }
+  }
+
+  function copyMarkdown() {
+    if (!currentMarkdown) return;
+    navigator.clipboard.writeText(currentMarkdown).then(() => {
+      const fb = document.getElementById('copy-feedback');
+      fb.classList.add('show');
+      setTimeout(() => fb.classList.remove('show'), 1800);
+    });
+  }
+
+  async function downloadMarkdown() {
+    if (!currentMarkdown) return;
+    const res = await fetch('/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ markdown: currentMarkdown, filename: currentFilename })
+    });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = currentFilename.split('/').pop().replace(/\.[^.]+$/, '') + '.md';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+</script>
+
+</body>
+</html>
